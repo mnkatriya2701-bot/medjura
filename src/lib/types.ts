@@ -22,6 +22,7 @@ export interface Product {
   /** All divisions this product is positioned in — used to show multiple badges (e.g. on the homepage slider). Defaults to [division] when omitted. */
   divisions?: DivisionId[];
   tagline: string;
+  headline?: string;
   description: string;
   composition: string;
   indications: string[];
@@ -32,6 +33,8 @@ export interface Product {
   featured: boolean;
   /** Show this product in the homepage hero slider */
   slide?: boolean;
+  /** Optional video path for product banner/presentation (e.g. /video/jointcync.mp4) */
+  video?: string;
 }
 
 export interface ProductsData {

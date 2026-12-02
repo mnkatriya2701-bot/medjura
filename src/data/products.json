@@ -81,6 +81,7 @@
       "dosage": "1 Tablet Per Day",
       "packSize": "10 Tablets/Strip",
       "image": "/images/products/jointcync.jpeg",
+      "video": "/video/jointcync.mp4",
       "featured": true,
       "slide": true,
       "divisions": [
@@ -264,6 +265,7 @@
       "dosage": "1 Tab OD",
       "packSize": "10 Tablets/Strip",
       "image": "/images/products/vamachol-xt.jpeg",
+      "video": "/video/vamachol-xt.mp4",
       "featured": true,
       "slide": true,
       "divisions": [
@@ -304,6 +306,7 @@
       "dosage": "1–2 Capsules BID for 3–6 Cycles",
       "packSize": "1×10 Capsules",
       "image": "/images/products/primovelle.jpeg",
+      "video": "/video/primovelle.mp4",
       "featured": true,
       "slide": true,
       "divisions": [

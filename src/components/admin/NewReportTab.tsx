@@ -1,0 +1,304 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/portal-client";
+import {
+  DIVISION_BRANDS,
+  groupFromSpec,
+  todayIST,
+  type DoctorRecord,
+  type ReportRecord,
+} from "@/lib/portal-constants";
+import { PortalCard, PortalHeading } from "./PortalUi";
+
+export function NewReportTab({
+  doctors,
+  onToast,
+}: {
+  doctors: DoctorRecord[];
+  onToast: (msg: string) => void;
+}) {
+  const today = todayIST();
+  const [onLeaveToday, setOnLeaveToday] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [docInput, setDocInput] = useState("");
+  const [matchedDoc, setMatchedDoc] = useState<DoctorRecord | null>(null);
+  const [division, setDivision] = useState<"Gynecologist" | "Orthopedic" | "Physician">(
+    "Gynecologist"
+  );
+  const [checkedProducts, setCheckedProducts] = useState<string[]>([]);
+  const [samples, setSamples] = useState<Record<string, string>>({});
+  const [orderValue, setOrderValue] = useState("0");
+  const [remark, setRemark] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const checkTodayLeave = async () => {
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ reports: ReportRecord[] }>("/api/admin/reports");
+      setOnLeaveToday(res.reports.some((r) => r.type === "leave" && r.date === today));
+    } catch {
+      setOnLeaveToday(false);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    checkTodayLeave();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const findDoc = (val: string) => {
+    const q = val.trim().toLowerCase();
+    return (
+      doctors.find((d) => `${d.no} - ${d.name}`.toLowerCase() === q) ||
+      doctors.find((d) => d.name.toLowerCase() === q) ||
+      null
+    );
+  };
+
+  const handleDoctorChange = (val: string) => {
+    setDocInput(val);
+    setError("");
+    const d = findDoc(val);
+    setMatchedDoc(d);
+    if (d) {
+      setDivision(groupFromSpec(d.spec));
+      const presets = [d.p1, d.p2, d.p3].filter(Boolean);
+      setCheckedProducts(Array.from(new Set(presets)));
+    } else {
+      setCheckedProducts([]);
+    }
+  };
+
+  const priorityBrands = matchedDoc
+    ? [matchedDoc.p1, matchedDoc.p2, matchedDoc.p3].filter(Boolean)
+    : [];
+  const allChips = Array.from(new Set([...DIVISION_BRANDS[division], ...priorityBrands]));
+
+  const toggleProduct = (brand: string) => {
+    setCheckedProducts((prev) =>
+      prev.includes(brand) ? prev.filter((x) => x !== brand) : [...prev, brand]
+    );
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = docInput.trim();
+    if (!trimmed) {
+      setError("Enter the doctor name.");
+      return;
+    }
+
+    const sampleCounts: Record<string, number> = {};
+    for (const b of DIVISION_BRANDS[division]) {
+      const qty = Number(samples[b] || 0);
+      if (qty > 0) sampleCounts[b] = Math.round(qty);
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      await apiFetch("/api/admin/reports", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "visit",
+          date: today,
+          docNo: matchedDoc?.no || "",
+          docName: matchedDoc ? matchedDoc.name : trimmed,
+          spec: matchedDoc?.spec || division,
+          cls: matchedDoc?.cls || "",
+          products: checkedProducts,
+          samples: sampleCounts,
+          order: Number(orderValue) || 0,
+          remark: remark.trim(),
+        }),
+      });
+      onToast("Report saved");
+      setDocInput("");
+      setMatchedDoc(null);
+      setCheckedProducts([]);
+      setSamples({});
+      setOrderValue("0");
+      setRemark("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save report.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <p className="text-sm text-[#66708f] py-4">Loading…</p>;
+  }
+
+  if (onLeaveToday) {
+    return (
+      <PortalCard>
+        <PortalHeading>Leave marked for today</PortalHeading>
+        <p className="text-sm text-[#66708f] dark:text-[#98a2c4]">
+          Cancel the leave on the Calendar tab if you want to report visits today.
+        </p>
+      </PortalCard>
+    );
+  }
+
+  return (
+    <PortalCard>
+      <PortalHeading>New visit report</PortalHeading>
+      <form onSubmit={handleSave}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block font-semibold text-xs text-[#66708f] dark:text-[#98a2c4] mb-1">
+              Date (today only)
+            </label>
+            <input
+              type="date"
+              value={today}
+              readOnly
+              className="w-full px-3 py-2.5 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm opacity-80"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-xs text-[#66708f] dark:text-[#98a2c4] mb-1">
+              Doctor name
+            </label>
+            <input
+              list="medjura-doctor-datalist"
+              value={docInput}
+              onChange={(e) => handleDoctorChange(e.target.value)}
+              placeholder="Type or choose"
+              autoComplete="off"
+              className="w-full px-3 py-2.5 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm"
+            />
+            <datalist id="medjura-doctor-datalist">
+              {doctors.map((d, i) => (
+                <option key={`${d.no}-${d.name}-${i}`} value={`${d.no} - ${d.name}`} />
+              ))}
+            </datalist>
+          </div>
+        </div>
+
+        <div
+          className={`mt-2.5 rounded-[10px] px-3 py-2 text-sm border border-[#dde3f0] dark:border-[#2a3358] bg-[#f3f6fb] dark:bg-[#0f1426] ${
+            matchedDoc ? "" : "text-[#66708f] dark:text-[#98a2c4]"
+          }`}
+        >
+          {matchedDoc ? (
+            <>
+              <b>{matchedDoc.name}</b> · {matchedDoc.spec} · Class {matchedDoc.cls}
+              {matchedDoc.mobile ? ` · ${matchedDoc.mobile}` : ""}
+            </>
+          ) : docInput.trim() ? (
+            "Not in the doctor list. It will be saved with the name you typed. Choose the brand list below."
+          ) : (
+            "Type the doctor name. If the doctor is in your list, details fill in automatically."
+          )}
+        </div>
+
+        <label className="block font-semibold text-xs text-[#66708f] dark:text-[#98a2c4] mt-3 mb-1">
+          Brand list
+        </label>
+        <select
+          value={division}
+          onChange={(e) => {
+            const next = e.target.value as "Gynecologist" | "Orthopedic" | "Physician";
+            setDivision(next);
+          }}
+          className="w-full px-3 py-2.5 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm"
+        >
+          {Object.keys(DIVISION_BRANDS).map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+
+        <label className="block font-semibold text-xs text-[#66708f] dark:text-[#98a2c4] mt-3 mb-1.5">
+          Brands shown to doctor
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {allChips.map((brand) => {
+            const checked = checkedProducts.includes(brand);
+            return (
+              <label
+                key={brand}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-sm cursor-pointer select-none ${
+                  checked
+                    ? "bg-[#2f3e7e] text-white border-[#2f3e7e]"
+                    : "bg-[#f3f6fb] dark:bg-[#0f1426] border-[#dde3f0] dark:border-[#2a3358]"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleProduct(brand)}
+                  className="w-auto accent-[#8dc63f]"
+                />
+                {brand}
+              </label>
+            );
+          })}
+        </div>
+
+        <label className="block font-semibold text-xs text-[#66708f] dark:text-[#98a2c4] mt-3 mb-1">
+          Samples given (strips)
+        </label>
+        <div className="space-y-1.5">
+          {DIVISION_BRANDS[division].map((brand) => (
+            <div key={brand} className="grid grid-cols-[1fr_92px] gap-2 items-center">
+              <span className="text-sm">{brand}</span>
+              <input
+                type="number"
+                min="0"
+                inputMode="numeric"
+                placeholder="0"
+                value={samples[brand] ?? ""}
+                onChange={(e) =>
+                  setSamples((prev) => ({ ...prev, [brand]: e.target.value }))
+                }
+                className="w-full px-3 py-2 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm text-center"
+              />
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <div>
+            <label className="block font-semibold text-xs text-[#66708f] dark:text-[#98a2c4] mb-1">
+              Order value (₹)
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={orderValue}
+              onChange={(e) => setOrderValue(e.target.value)}
+              className="w-full px-3 py-2.5 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm"
+            />
+          </div>
+        </div>
+
+        <label className="block font-semibold text-xs text-[#66708f] dark:text-[#98a2c4] mt-3 mb-1">
+          Remarks
+        </label>
+        <textarea
+          value={remark}
+          onChange={(e) => setRemark(e.target.value)}
+          className="w-full px-3 py-2.5 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm min-h-[68px]"
+        />
+
+        {error && <div className="text-sm text-[#c2392f] dark:text-[#e5766c] mt-2">{error}</div>}
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full mt-3 py-3 px-4 rounded-[10px] bg-[#2f3e7e] text-white font-bold text-sm cursor-pointer disabled:opacity-60"
+        >
+          {saving ? "Saving..." : "Save report"}
+        </button>
+      </form>
+    </PortalCard>
+  );
+}
