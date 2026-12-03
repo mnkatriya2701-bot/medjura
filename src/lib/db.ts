@@ -8,7 +8,7 @@ declare global {
   var __medjuraSchemaVersion: number | undefined;
 }
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL?.trim());
@@ -116,6 +116,16 @@ async function initSchema(): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS idx_portal_calendar_events_date
       ON portal_calendar_events(date, created_at);
+
+    CREATE TABLE IF NOT EXISTS portal_expense_statements (
+      user_id TEXT NOT NULL REFERENCES portal_users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+      month TEXT NOT NULL,
+      statement JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, month)
+    );
+    CREATE INDEX IF NOT EXISTS idx_portal_expense_statements_month
+      ON portal_expense_statements(month, user_id);
   `);
 
   const prodCount = await pool.query<{ cnt: string }>("SELECT COUNT(*)::text AS cnt FROM portal_products");

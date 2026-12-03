@@ -22,7 +22,7 @@ import {
 interface DoctorCalendarEvent {
   d: DoctorRecord;
   k: string;
-  emp: string;
+  emps: string[];
 }
 
 interface UserCalendarEvent {
@@ -46,6 +46,7 @@ function buildEventMap(
 ): Record<string, DoctorCalendarEvent[]> {
   const monthNum = Number(ym.split("-")[1]);
   const out: Record<string, DoctorCalendarEvent[]> = {};
+  const seen = new Map<string, DoctorCalendarEvent>();
   for (const { emp, list } of lists) {
     for (const d of list) {
       const pairs: Array<[string, string]> = [
@@ -57,7 +58,15 @@ function buildEventMap(
         const parsed = parseDayMonth(v);
         if (parsed && parsed.m === monthNum) {
           const ds = `${ym}-${String(parsed.d).padStart(2, "0")}`;
-          (out[ds] ||= []).push({ d, k, emp });
+          const identity = `${ds}|${k}|${d.name.trim().toLowerCase()}|${d.mobile.replace(/\D/g, "")}`;
+          const existing = seen.get(identity);
+          if (existing) {
+            if (emp && !existing.emps.includes(emp)) existing.emps.push(emp);
+            continue;
+          }
+          const event = { d, k, emps: emp ? [emp] : [] };
+          seen.set(identity, event);
+          (out[ds] ||= []).push(event);
         }
       }
     }
@@ -527,7 +536,7 @@ export function CalendarTab({
               {evMap[ds].map((x, idx) => (
                 <div key={idx} className="mt-0.5">
                   {eventIcon(x.k)} Dr. {x.d.name} · {x.k}
-                  {x.emp ? ` · ${x.emp}` : ""}
+                  {x.emps.length ? ` · ${x.emps.join(", ")}` : ""}
                   {x.d.mobile ? ` · ${x.d.mobile}` : ""}
                 </div>
               ))}
@@ -613,7 +622,7 @@ export function CalendarTab({
             className="bg-[#f3f6fb] dark:bg-[#0f1426] border border-[#e0587a] rounded-[10px] px-3 py-2 text-sm mb-2"
           >
             {eventIcon(x.k)} <b>Dr. {x.d.name}</b> · {x.k}
-            {x.emp ? ` · ${x.emp}` : ""}
+            {x.emps.length ? ` · ${x.emps.join(", ")}` : ""}
             {x.d.mobile ? ` · ${x.d.mobile}` : ""}
           </div>
         ))}

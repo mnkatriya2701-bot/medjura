@@ -47,7 +47,7 @@ interface BootstrapResponse {
 }
 
 const ADMIN_TABS = ["Calendar", "Reports", "Coverage", "Stock & Sales", "Doctors", "Users", "Expenses"] as const;
-const MR_TABS = ["Calendar", "New report", "My reports", "Coverage", "Stock & Sales"] as const;
+const MR_TABS = ["Calendar", "New report", "My reports", "Coverage", "Stock & Sales", "Expenses"] as const;
 
 const TAB_DETAILS: Record<string, { description: string; icon: LucideIcon }> = {
   Calendar: { description: "Daily activity and upcoming milestones.", icon: CalendarDays },
@@ -56,7 +56,7 @@ const TAB_DETAILS: Record<string, { description: string; icon: LucideIcon }> = {
   "My reports": { description: "Review your submitted field reports.", icon: ChartNoAxesCombined },
   Coverage: { description: "Track doctor coverage across your team.", icon: MapPinned },
   "Stock & Sales": { description: "Manage monthly stock and sales activity.", icon: Activity },
-  Expenses: { description: "Prepare and print monthly expense statements.", icon: ReceiptText },
+  Expenses: { description: "Manage your monthly expense statement and review team statements.", icon: ReceiptText },
   Doctors: { description: "Manage doctor records and assignments.", icon: Stethoscope },
   Users: { description: "Manage team access and account details.", icon: UsersRound },
 };
@@ -455,7 +455,9 @@ export function AdminPortal({ initialTab = "Calendar" }: { initialTab?: string }
                       onToast={showToast}
                     />
                   )}
-                  {activeTab === "Expenses" && <ExpenseStatement />}
+                  {activeTab === "Expenses" && (
+                    <ExpenseStatement user={user} employees={employees} onToast={showToast} />
+                  )}
                   {activeTab === "Doctors" && user.role === "admin" && <DoctorsTab employees={employees} onToast={showToast} />}
                   {activeTab === "Users" && user.role === "admin" && (
                     <UsersTab

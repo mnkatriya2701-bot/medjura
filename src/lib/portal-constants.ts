@@ -41,6 +41,38 @@ export interface ReportRecord {
   remark: string;
 }
 
+export interface ExpenseRow {
+  date: number;
+  from: string;
+  worked: string;
+  to: string;
+  doctors: string;
+  chemists: string;
+  workedHq: string;
+  allowance: string;
+  trainBus: string;
+  kms: string;
+  fare: string;
+  expenseDetails: string;
+  expenseAmount: string;
+  total: string;
+  hqOnly: string;
+}
+
+export interface ExpenseStatementData {
+  employeeNo: string;
+  designation: string;
+  state: string;
+  rows: ExpenseRow[];
+}
+
+export interface ExpenseStatementRecord {
+  userId: string;
+  employeeName: string;
+  month: string;
+  statement: ExpenseStatementData;
+}
+
 export interface ProductItem {
   name: string;
   pack: string;

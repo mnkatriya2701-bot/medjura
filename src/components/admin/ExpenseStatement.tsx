@@ -1,61 +1,123 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { formatINR } from "@/lib/portal-constants";
+import {
+  formatINR,
+  todayIST,
+  type ExpenseRow,
+  type ExpenseStatementRecord,
+  type PortalUserSummary,
+  type SessionUser,
+} from "@/lib/portal-constants";
+import { apiFetch } from "@/lib/portal-client";
 import { PortalCard, PortalHeading } from "./PortalUi";
-
-interface ExpenseRow {
-  date: number;
-  from: string;
-  worked: string;
-  to: string;
-  doctors: string;
-  chemists: string;
-  workedHq: string;
-  allowance: string;
-  trainBus: string;
-  kms: string;
-  fare: string;
-  expenseDetails: string;
-  expenseAmount: string;
-  total: string;
-  hqOnly: string;
-}
 
 const EXPENSE_COLUMN_WIDTHS = [42, 105, 105, 105, 60, 60, 60, 90, 60, 60, 70, 130, 75, 75, 75] as const;
 
-const emptyRows = (days: number): ExpenseRow[] =>
-  Array.from({ length: 31 }, (_, i) => {
-    const date = i + 1;
-    const isLeave = date === 20 || date === 21;
-    const isHq = date <= days && !isLeave;
-    return {
-      date,
-      from: date <= days ? "AHMEDABAD" : "",
-      worked: date <= days ? "AHMEDABAD" : "",
-      to: "",
-      doctors: "",
-      chemists: "",
-      workedHq: isHq ? "HQ" : "",
-      allowance: isHq ? "250.00" : "",
-      trainBus: "",
-      kms: "",
-      fare: "",
-      expenseDetails: "",
-      expenseAmount: "",
-      total: isHq ? "250.00" : "",
-      hqOnly: "",
-    };
-  });
+const emptyRows = (month: string): ExpenseRow[] => {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const days = new Date(year, monthNumber, 0).getDate();
+  return Array.from({ length: days }, (_, i) => ({
+    date: i + 1,
+    from: "",
+    worked: "",
+    to: "",
+    doctors: "",
+    chemists: "",
+    workedHq: "",
+    allowance: "",
+    trainBus: "",
+    kms: "",
+    fare: "",
+    expenseDetails: "",
+    expenseAmount: "",
+    total: "",
+    hqOnly: "",
+  }));
+};
 
-export function ExpenseStatement() {
-  const [month, setMonth] = useState("2026-10");
-  const [name, setName] = useState("JALPA RATHOD");
+export function ExpenseStatement({
+  user,
+  employees,
+  onToast,
+}: {
+  user: SessionUser;
+  employees: PortalUserSummary[];
+  onToast: (message: string) => void;
+}) {
+  const [month, setMonth] = useState(() => todayIST().slice(0, 7));
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(user.id);
+  const [record, setRecord] = useState<ExpenseStatementRecord | null>(null);
   const [employeeNo, setEmployeeNo] = useState("");
   const [designation, setDesignation] = useState("MR");
   const [state, setState] = useState("GUJARAT");
-  const [rows, setRows] = useState<ExpenseRow[]>(() => emptyRows(31));
+  const [rows, setRows] = useState<ExpenseRow[]>(() => emptyRows(todayIST().slice(0, 7)));
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  const canEdit =
+    (user.role !== "admin" || selectedEmployeeId === user.id) && !loading && !loadError;
+  const selectedEmployee = employees.find((employee) => employee.id === selectedEmployeeId);
+  const employeeName =
+    record?.employeeName ||
+    selectedEmployee?.name ||
+    (selectedEmployeeId === user.id ? user.name : "");
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadStatement = async () => {
+      setLoading(true);
+      setLoadError("");
+      try {
+        const query = new URLSearchParams({ month, empId: selectedEmployeeId });
+        const result = await apiFetch<{ records: ExpenseStatementRecord[] }>(
+          `/api/admin/expenses?${query.toString()}`
+        );
+        if (cancelled) return;
+        const saved = result.records.find((item) => item.userId === selectedEmployeeId) || null;
+        setRecord(saved);
+        setEmployeeNo(saved?.statement.employeeNo || "");
+        setDesignation(saved?.statement.designation || "MR");
+        setState(saved?.statement.state || "GUJARAT");
+        setRows(saved?.statement.rows || emptyRows(month));
+      } catch (err) {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : "Could not load expenses.";
+        setLoadError(message);
+        onToast(message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    // Load the selected user's statement after the month or employee changes.
+    void loadStatement();
+    return () => {
+      cancelled = true;
+    };
+  }, [month, selectedEmployeeId, onToast]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const result = await apiFetch<{ record: ExpenseStatementRecord }>("/api/admin/expenses", {
+        method: "POST",
+        body: JSON.stringify({
+          month,
+          statement: { employeeNo, designation, state, rows },
+        }),
+      });
+      setRecord(result.record);
+      setLoadError("");
+      onToast("Expense statement saved");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not save expense statement.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const totals = useMemo(() => {
     const sum = (key: "allowance" | "trainBus" | "fare" | "expenseAmount" | "total") =>
@@ -70,6 +132,7 @@ export function ExpenseStatement() {
   }, [rows]);
 
   const updateRow = (date: number, key: keyof ExpenseRow, value: string) => {
+    if (!canEdit) return;
     setRows((current) =>
       current.map((row) => {
         if (row.date !== date) return row;
@@ -107,9 +170,14 @@ export function ExpenseStatement() {
       step={type === "number" ? "any" : undefined}
       value={row[key]}
       onChange={(e) => updateRow(row.date, key, e.target.value)}
-      className="h-7 w-full min-w-0 rounded-sm border border-[#aeb4bb] bg-[#d9dcd8] px-1.5 text-center text-[11px] text-[#111] outline-none focus:border-[#2f3e7e] focus:bg-white"
+      disabled={!canEdit}
+      className="h-7 w-full min-w-0 rounded-sm border border-[#aeb4bb] bg-[#d9dcd8] px-1.5 text-center text-[11px] text-[#111] outline-none focus:border-[#2f3e7e] focus:bg-white disabled:cursor-not-allowed disabled:opacity-70"
     />
   );
+
+  if (loading) {
+    return <p className="py-4 text-sm text-[#66708f]">Loading expense statement…</p>;
+  }
 
   return (
     <div className="expense-page space-y-4">
@@ -117,9 +185,29 @@ export function ExpenseStatement() {
         <div>
           <PortalHeading className="!mb-1">Expense period</PortalHeading>
           <p className="text-xs text-[#66708f] dark:text-[#98a2c4]">
-            Select the month for this expense statement.
+            {user.role === "admin"
+              ? "Review any employee’s statement. Only the statement owner can edit it."
+              : "Add and review your own monthly expense statement."}
           </p>
         </div>
+        {user.role === "admin" && (
+          <div className="w-full max-w-[260px]">
+            <label className="mb-1 block text-xs font-semibold text-[#66708f] dark:text-[#98a2c4]">
+              Employee
+            </label>
+            <select
+              value={selectedEmployeeId}
+              onChange={(e) => setSelectedEmployeeId(e.target.value)}
+              className="w-full rounded-[10px] border border-[#dde3f0] bg-[#f3f6fb] px-3 py-2.5 text-sm dark:border-[#2a3358] dark:bg-[#0f1426]"
+            >
+              {employees.map((employee) => (
+                <option key={employee.id} value={employee.id}>
+                  {employee.name} · {employee.role === "admin" ? "Admin" : "MR"}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="w-full max-w-[220px]">
           <label className="mb-1 block text-xs font-semibold text-[#66708f] dark:text-[#98a2c4]">
             Month
@@ -132,6 +220,11 @@ export function ExpenseStatement() {
           />
         </div>
       </PortalCard>
+      {loadError && (
+        <PortalCard className="!border-[#e8a4a4]">
+          <p className="text-sm text-[#b42318]">{loadError}</p>
+        </PortalCard>
+      )}
 
       <div className="mb-3 grid grid-cols-2 gap-2.5 print:hidden">
         <div className="rounded-[14px] bg-gradient-to-br from-[#2f3e7e] to-[#4a63c4] p-3.5 text-white shadow">
@@ -168,11 +261,11 @@ export function ExpenseStatement() {
                 <div className="grid grid-cols-2 lg:grid-cols-3">
                   <label className="flex min-w-0 flex-col justify-center border-b border-r border-[#d1d5db] px-3 py-1.5">
                     <span className="text-[9px] font-semibold uppercase tracking-wide text-[#66708f]">Name</span>
-                    <input value={name} onChange={(e) => setName(e.target.value)} className="w-full bg-transparent text-xs font-bold text-[#202b46] outline-none" />
+                    <span className="truncate text-xs font-bold text-[#202b46]">{employeeName}</span>
                   </label>
                   <label className="flex min-w-0 flex-col justify-center border-b border-r-0 border-[#d1d5db] px-3 py-1.5 lg:border-r">
                     <span className="text-[9px] font-semibold uppercase tracking-wide text-[#66708f]">Designation</span>
-                    <input value={designation} onChange={(e) => setDesignation(e.target.value)} className="w-full bg-transparent text-xs font-semibold text-[#202b46] outline-none" />
+                    <input value={designation} onChange={(e) => setDesignation(e.target.value)} readOnly={!canEdit} className="w-full bg-transparent text-xs font-semibold text-[#202b46] outline-none" />
                   </label>
                   <label className="flex min-w-0 flex-col justify-center border-b border-r border-[#d1d5db] px-3 py-1.5 lg:border-r-0">
                     <span className="text-[9px] font-semibold uppercase tracking-wide text-[#66708f]">HQ</span>
@@ -180,7 +273,7 @@ export function ExpenseStatement() {
                   </label>
                   <label className="flex min-w-0 flex-col justify-center border-b border-r-0 border-[#d1d5db] px-3 py-1.5 lg:border-b-0 lg:border-r">
                     <span className="text-[9px] font-semibold uppercase tracking-wide text-[#66708f]">Employee No.</span>
-                    <input value={employeeNo} onChange={(e) => setEmployeeNo(e.target.value)} className="w-full bg-transparent text-xs font-semibold text-[#202b46] outline-none" />
+                    <input value={employeeNo} onChange={(e) => setEmployeeNo(e.target.value)} readOnly={!canEdit} className="w-full bg-transparent text-xs font-semibold text-[#202b46] outline-none" />
                   </label>
                   <div className="flex min-w-0 flex-col justify-center border-r border-[#d1d5db] px-3 py-1.5">
                     <span className="text-[9px] font-semibold uppercase tracking-wide text-[#66708f]">Month</span>
@@ -188,7 +281,7 @@ export function ExpenseStatement() {
                   </div>
                   <label className="flex min-w-0 flex-col justify-center px-3 py-1.5">
                     <span className="text-[9px] font-semibold uppercase tracking-wide text-[#66708f]">State</span>
-                    <input value={state} onChange={(e) => setState(e.target.value)} className="w-full bg-transparent text-xs font-semibold text-[#202b46] outline-none" />
+                    <input value={state} onChange={(e) => setState(e.target.value)} readOnly={!canEdit} className="w-full bg-transparent text-xs font-semibold text-[#202b46] outline-none" />
                   </label>
                 </div>
               </div>
@@ -273,6 +366,16 @@ export function ExpenseStatement() {
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 print:hidden">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="rounded-[10px] bg-[#5c9e1d] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#4a8116] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {saving ? "Saving…" : "Save statement"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => window.print()}
