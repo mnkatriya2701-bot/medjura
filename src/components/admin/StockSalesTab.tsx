@@ -5,6 +5,7 @@ import { apiFetch, saveWorkbook } from "@/lib/portal-client";
 import {
   formatINR,
   formatMonthLabel,
+  moveDirectSupplyLast,
   partyKey,
   slugify,
   todayIST,
@@ -57,6 +58,22 @@ export function StockSalesTab({
     onSave: (vals: Record<string, string>) => Promise<void>;
   } | null>(null);
 
+  const mergeProducts = (snap: ProductItem[] | undefined, cur: ProductItem[]) => {
+    const out = (snap || []).map((x) => ({ ...x }));
+    for (const x of cur) {
+      if (!out.some((y) => y.name === x.name)) out.push({ ...x });
+    }
+    return out;
+  };
+
+  const mergeParties = (snap: string[] | undefined, cur: string[]) => {
+    const out = (snap || []).slice();
+    for (const x of cur) {
+      if (!out.some((y) => slugify(y) === slugify(x))) out.push(x);
+    }
+    return moveDirectSupplyLast(out);
+  };
+
   const loadMonthData = async () => {
     setLoading(true);
     try {
@@ -95,25 +112,11 @@ export function StockSalesTab({
   };
 
   useEffect(() => {
+    // Load the selected sheet asynchronously; loading clears after the request settles.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadMonthData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, month, products, stockists]);
-
-  const mergeProducts = (snap: ProductItem[] | undefined, cur: ProductItem[]) => {
-    const out = (snap || []).map((x) => ({ ...x }));
-    for (const x of cur) {
-      if (!out.some((y) => y.name === x.name)) out.push({ ...x });
-    }
-    return out;
-  };
-
-  const mergeParties = (snap: string[] | undefined, cur: string[]) => {
-    const out = (snap || []).slice();
-    for (const x of cur) {
-      if (!out.some((y) => slugify(y) === slugify(x))) out.push(x);
-    }
-    return out;
-  };
 
   const saveCatalog = async (nextProds: ProductItem[], nextParties: string[]) => {
     try {
@@ -216,7 +219,7 @@ export function StockSalesTab({
       for (const q of m.parties || []) partyNames[slugify(q)] = q;
     }
     for (const q of stockists) partyNames[slugify(q)] ||= q;
-    const pSlugs = Object.keys(partyNames);
+    const pSlugs = moveDirectSupplyLast(Object.values(partyNames)).map(slugify);
 
     const rows = names.map((n, i) => ({
       i,

@@ -79,9 +79,9 @@ export const DEFAULT_PRODUCTS: ProductItem[] = [
 
 export const DEFAULT_STOCKISTS: string[] = [
   "SURYA SATTVA",
-  "DIRECT SUPPLY",
   "DHRUVI",
   "MORPEN",
+  "DIRECT SUPPLY",
 ];
 
 export const COMPANY_CARD = {
@@ -153,6 +153,11 @@ export function slugify(name: string): string {
       .replace(/[^a-z0-9]+/g, "_")
       .replace(/^_|_$/g, "") || "x"
   );
+}
+
+export function moveDirectSupplyLast(stockists: string[]): string[] {
+  const directSupply = stockists.filter((name) => slugify(name) === "direct_supply");
+  return [...stockists.filter((name) => slugify(name) !== "direct_supply"), ...directSupply];
 }
 
 export function partyKey(name: string): string {

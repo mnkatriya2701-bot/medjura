@@ -19,18 +19,33 @@ import {
   ReportEntryList,
 } from "./PortalUi";
 
-interface CalendarEvent {
+interface DoctorCalendarEvent {
   d: DoctorRecord;
   k: string;
   emp: string;
 }
 
+interface UserCalendarEvent {
+  id: string;
+  title: string;
+  date: string;
+  description: string;
+  createdBy: string;
+  creatorName: string;
+}
+
+interface PublicHoliday {
+  date: string;
+  title: string;
+  kind: "Public holiday" | "Observance";
+}
+
 function buildEventMap(
   lists: Array<{ emp: string; list: DoctorRecord[] }>,
   ym: string
-): Record<string, CalendarEvent[]> {
+): Record<string, DoctorCalendarEvent[]> {
   const monthNum = Number(ym.split("-")[1]);
-  const out: Record<string, CalendarEvent[]> = {};
+  const out: Record<string, DoctorCalendarEvent[]> = {};
   for (const { emp, list } of lists) {
     for (const d of list) {
       const pairs: Array<[string, string]> = [
@@ -74,8 +89,15 @@ export function CalendarTab({
   const [empFilter, setEmpFilter] = useState("");
   const [reports, setReports] = useState<ReportRecord[]>([]);
   const [doctorsByEmp, setDoctorsByEmp] = useState<Record<string, DoctorRecord[]>>({});
+  const [userEvents, setUserEvents] = useState<UserCalendarEvent[]>([]);
+  const [holidays, setHolidays] = useState<PublicHoliday[]>([]);
+  const [holidayError, setHolidayError] = useState("");
+  const [calendarItemsLoading, setCalendarItemsLoading] = useState(true);
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventDescription, setEventDescription] = useState("");
   const [loading, setLoading] = useState(true);
   const [confirmDelId, setConfirmDelId] = useState<string | null>(null);
+  const [confirmDeleteEventId, setConfirmDeleteEventId] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -100,16 +122,41 @@ export function CalendarTab({
     }
   };
 
+  const loadCalendarItems = async () => {
+    try {
+      const data = await apiFetch<{
+        events: UserCalendarEvent[];
+        holidays: PublicHoliday[];
+        holidayError: string;
+      }>(`/api/admin/calendar-events?month=${encodeURIComponent(month)}`);
+      setUserEvents(data.events);
+      setHolidays(data.holidays);
+      setHolidayError(data.holidayError);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not load calendar events");
+    } finally {
+      setCalendarItemsLoading(false);
+    }
+  };
+
   useEffect(() => {
+    // Load results asynchronously; the initial busy state is set before this effect runs.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id, isAdmin, myDoctors]);
+
+  useEffect(() => {
+    // This effect starts an async fetch; the busy state is cleared after the request settles.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadCalendarItems();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month]);
 
   if (loading) {
     return <p className="text-sm text-[#66708f] py-4">Loading…</p>;
   }
 
-  const mrEmployees = employees.filter((e) => e.role === "mr");
   const visibleLists = isAdmin
     ? (empFilter ? employees.filter((e) => e.id === empFilter) : employees).map((e) => ({
         emp: e.name,
@@ -118,6 +165,14 @@ export function CalendarTab({
     : [{ emp: "", list: myDoctors }];
 
   const evMap = buildEventMap(visibleLists, month);
+  const userEventMap = userEvents.reduce<Record<string, UserCalendarEvent[]>>((map, event) => {
+    (map[event.date] ||= []).push(event);
+    return map;
+  }, {});
+  const holidayMap = holidays.reduce<Record<string, PublicHoliday[]>>((map, holiday) => {
+    (map[holiday.date] ||= []).push(holiday);
+    return map;
+  }, {});
   const filteredReports =
     isAdmin && empFilter ? reports.filter((r) => r.emp === empFilter) : reports;
 
@@ -158,11 +213,58 @@ export function CalendarTab({
   const dayLeave = dayReports.find((r) => r.type === "leave");
   const dayVisits = dayReports.filter((r) => r.type !== "leave");
   const dayEvents = evMap[selectedDate] || [];
+  const selectedUserEvents = userEventMap[selectedDate] || [];
+  const selectedHolidays = holidayMap[selectedDate] || [];
   const monthEventKeys = Object.keys(evMap).sort();
+  const calendarItemDates = Array.from(
+    new Set([...Object.keys(userEventMap), ...Object.keys(holidayMap)])
+  )
+    .filter((date) => date.startsWith(`${month}-`))
+    .sort();
 
   const shiftMonth = (delta: number) => {
     const next = new Date(yearNum, monthNum - 1 + delta, 1);
-    setMonth(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`);
+    const nextMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+    const selectedDay = Number(selectedDate.slice(-2));
+    const day = Math.min(selectedDay, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate());
+    setCalendarItemsLoading(true);
+    setMonth(nextMonth);
+    setSelectedDate(`${nextMonth}-${String(day).padStart(2, "0")}`);
+  };
+
+  const handleCreateCalendarEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiFetch("/api/admin/calendar-events", {
+        method: "POST",
+        body: JSON.stringify({
+          title: eventTitle,
+          description: eventDescription,
+          date: selectedDate,
+        }),
+      });
+      setEventTitle("");
+      setEventDescription("");
+      onToast("Calendar event added");
+      setCalendarItemsLoading(true);
+      await loadCalendarItems();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not add calendar event");
+    }
+  };
+
+  const handleDeleteCalendarEvent = async (id: string) => {
+    try {
+      await apiFetch(`/api/admin/calendar-events?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      setConfirmDeleteEventId(null);
+      onToast("Calendar event deleted");
+      setCalendarItemsLoading(true);
+      await loadCalendarItems();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not delete calendar event");
+    }
   };
 
   const handleMarkLeave = async () => {
@@ -211,6 +313,13 @@ export function CalendarTab({
           message="Delete this report?"
           onCancel={() => setConfirmDelId(null)}
           onConfirm={() => handleDeleteReport(confirmDelId)}
+        />
+      )}
+      {confirmDeleteEventId && (
+        <ConfirmDialog
+          message="Delete this calendar event?"
+          onCancel={() => setConfirmDeleteEventId(null)}
+          onConfirm={() => handleDeleteCalendarEvent(confirmDeleteEventId)}
         />
       )}
 
@@ -289,6 +398,9 @@ export function CalendarTab({
             const rs = filteredReports.filter((r) => r.date === ds);
             const visitsCount = rs.filter((r) => r.type !== "leave").length;
             const leaveCount = rs.length - visitsCount;
+            const dayHolidays = holidayMap[ds] || [];
+            const dayUserEvents = userEventMap[ds] || [];
+            const isPublicHoliday = dayHolidays.some((holiday) => holiday.kind === "Public holiday");
             const hasEvents = Boolean(evMap[ds]?.length);
 
             let bg = "bg-[#f3f6fb] dark:bg-[#0f1426]";
@@ -310,7 +422,7 @@ export function CalendarTab({
               } else if (visitsCount) {
                 bg = "bg-[#8dc63f]/30";
                 label = `${visitsCount}${visitsCount > 1 ? " visits" : " visit"}`;
-              } else if (ds < today) {
+              } else if (ds < today && !isPublicHoliday) {
                 if (dow === 0) {
                   opacity = "opacity-50";
                   label = "Off";
@@ -319,6 +431,10 @@ export function CalendarTab({
                   label = "Missed";
                 }
               }
+            }
+            if (isPublicHoliday && !visitsCount && !leaveCount && (isAdmin || dow !== 0)) {
+              bg = "bg-[#fef3c7] dark:bg-[#3b2f13]";
+              if (label === "Missed") label = "";
             }
 
             return (
@@ -340,6 +456,16 @@ export function CalendarTab({
                     {label}
                   </small>
                 )}
+                {dayHolidays.length > 0 && (
+                  <small className="max-w-full truncate text-[0.55rem] leading-tight text-[#9a6500]" title={dayHolidays.map((holiday) => holiday.title).join(", ")}>
+                    {dayHolidays.some((holiday) => holiday.kind === "Public holiday") ? "Holiday" : "Observance"}
+                  </small>
+                )}
+                {dayUserEvents.length > 0 && (
+                  <small className="max-w-full truncate text-[0.55rem] leading-tight text-[#2f3e7e] dark:text-[#aebbf5]">
+                    {dayUserEvents.length} event{dayUserEvents.length === 1 ? "" : "s"}
+                  </small>
+                )}
                 {hasEvents && <span className="text-[0.7rem] leading-none">🎂{evMap[ds].length}</span>}
               </button>
             );
@@ -348,9 +474,45 @@ export function CalendarTab({
 
         <p className="text-xs text-[#66708f] dark:text-[#98a2c4] mt-3">
           {isAdmin
-            ? "Pink border 🎂 = doctor birthday or anniversary. Green = visits reported, yellow = leave."
-            : "Pink border 🎂 = doctor birthday or anniversary. The day changes at 12 midnight IST. A past day with no report or leave shows as Missed and cannot be filled later. Sunday is off."}
+            ? "Pink border 🎂 = doctor birthday or anniversary. Green = visits, yellow = leave, pale yellow = public holiday."
+            : "Pink border 🎂 = doctor birthday or anniversary. Green = visits, yellow = leave, pale yellow = public holiday. Past working days without reports show as Missed; Sundays are off."}
         </p>
+      </PortalCard>
+
+      <PortalCard>
+        <PortalHeading>India holidays and events · {monthTitle}</PortalHeading>
+        <p className="mb-2 text-xs text-[#66708f] dark:text-[#98a2c4]">
+          Holiday and observance data from Google Calendar.
+        </p>
+        {calendarItemsLoading && (
+          <p className="text-sm text-[#66708f] dark:text-[#98a2c4]">Loading holidays and events…</p>
+        )}
+        {holidayError && (
+          <p role="status" className="mb-2 text-sm text-[#9a6500]">{holidayError}</p>
+        )}
+        {!calendarItemsLoading && calendarItemDates.length === 0 && (
+          <p className="text-sm text-[#66708f] dark:text-[#98a2c4]">
+            No public holidays or custom events this month.
+          </p>
+        )}
+        {calendarItemDates.map((date) => (
+          <div
+            key={date}
+            className="mt-2 rounded-[10px] border border-[#dde3f0] bg-[#f8fafc] px-3 py-2 text-sm dark:border-[#2a3358] dark:bg-[#0f1426]"
+          >
+            <b>{formatLongDate(date)}</b>
+            {(holidayMap[date] || []).map((holiday) => (
+              <div key={`${holiday.date}-${holiday.title}`} className="mt-1 text-[#8a5b00] dark:text-[#f2c45c]">
+                🇮🇳 {holiday.title} · {holiday.kind}
+              </div>
+            ))}
+            {(userEventMap[date] || []).map((event) => (
+              <div key={event.id} className="mt-1 text-[#2f3e7e] dark:text-[#aebbf5]">
+                📌 {event.title} · {event.creatorName}
+              </div>
+            ))}
+          </div>
+        ))}
       </PortalCard>
 
       <PortalCard>
@@ -380,6 +542,71 @@ export function CalendarTab({
 
       <PortalCard className="overflow-x-auto">
         <PortalHeading>{formatLongDate(selectedDate)}</PortalHeading>
+        <form onSubmit={handleCreateCalendarEvent} className="mb-3 rounded-xl border border-[#dde3f0] bg-[#f8fafc] p-3 dark:border-[#2a3358] dark:bg-[#0f1426]">
+          <p className="mb-2 text-sm font-semibold">Add an event for this day</p>
+          <div className="grid gap-2 sm:grid-cols-[1fr_1.5fr_auto]">
+            <input
+              aria-label="Event title"
+              required
+              maxLength={120}
+              value={eventTitle}
+              onChange={(e) => setEventTitle(e.target.value)}
+              placeholder="Event title"
+              className="min-w-0 rounded-[10px] border border-[#dde3f0] bg-white px-3 py-2 text-sm dark:border-[#2a3358] dark:bg-[#171e38]"
+            />
+            <input
+              aria-label="Event details"
+              maxLength={500}
+              value={eventDescription}
+              onChange={(e) => setEventDescription(e.target.value)}
+              placeholder="Details (optional)"
+              className="min-w-0 rounded-[10px] border border-[#dde3f0] bg-white px-3 py-2 text-sm dark:border-[#2a3358] dark:bg-[#171e38]"
+            />
+            <button
+              type="submit"
+              disabled={!eventTitle.trim()}
+              className="rounded-[10px] bg-[#2f3e7e] px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Add event
+            </button>
+          </div>
+        </form>
+
+        {calendarItemsLoading && (
+          <p className="mb-2 text-xs text-[#66708f] dark:text-[#98a2c4]">Updating holidays and events…</p>
+        )}
+        {holidayError && (
+          <p role="status" className="mb-2 text-sm text-[#9a6500]">{holidayError}</p>
+        )}
+        {selectedHolidays.map((holiday) => (
+          <div
+            key={`${holiday.date}-${holiday.title}`}
+            className="mb-2 rounded-[10px] border border-[#f1d27b] bg-[#fff8e1] px-3 py-2 text-sm text-[#765000] dark:border-[#705a25] dark:bg-[#3b2f13] dark:text-[#f2c45c]"
+          >
+            🇮🇳 <b>{holiday.title}</b> · {holiday.kind}
+          </div>
+        ))}
+        {selectedUserEvents.map((event) => (
+          <div
+            key={event.id}
+            className="mb-2 flex items-start justify-between gap-3 rounded-[10px] border border-[#cbd5f0] bg-[#f3f6fb] px-3 py-2 text-sm dark:border-[#2a3358] dark:bg-[#0f1426]"
+          >
+            <div className="min-w-0">
+              <b>📌 {event.title}</b>
+              <div className="text-xs text-[#66708f] dark:text-[#98a2c4]">Added by {event.creatorName}</div>
+              {event.description && <p className="mt-1 whitespace-pre-wrap">{event.description}</p>}
+            </div>
+            {(isAdmin || event.createdBy === user.id) && (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteEventId(event.id)}
+                className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-[#a52828] hover:bg-[#fdecec] dark:text-[#ff8c8c] dark:hover:bg-[#3b1e2b]"
+              >
+                Delete
+              </button>
+            )}
+          </div>
+        ))}
         {dayEvents.map((x, idx) => (
           <div
             key={idx}

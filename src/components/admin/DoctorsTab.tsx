@@ -25,9 +25,6 @@ const DOCTOR_FIELDS: DialogField[] = [
   { key: "bday", label: "Birthday (dd/mm/yyyy)" },
   { key: "anniv", label: "Marriage anniversary (dd/mm/yyyy)" },
   { key: "hanniv", label: "Hospital anniversary (dd/mm/yyyy)" },
-  { key: "p1", label: "P1" },
-  { key: "p2", label: "P2" },
-  { key: "p3", label: "P3" },
 ];
 
 export function DoctorsTab({
@@ -132,9 +129,9 @@ export function DoctorsTab({
             bday: parseExcelDate(r[5]),
             anniv: parseExcelDate(r[6]),
             hanniv: parseExcelDate(r[7]),
-            p1: col(8),
-            p2: col(9),
-            p3: col(10),
+            p1: "",
+            p2: "",
+            p3: "",
           };
         });
 
@@ -217,8 +214,8 @@ export function DoctorsTab({
         <p className="text-xs text-[#66708f] dark:text-[#98a2c4] mb-2">
           Upload an Excel (.xlsx or .csv) for this employee, with a header row and columns in
           this order: No, Doctor name, Speciality, Class, Mobile, Birthday, Marriage
-          anniversary, Hospital anniversary, P1, P2, P3. Uploading replaces this
-          employee&apos;s current list.
+          anniversary, Hospital anniversary. Uploading replaces this employee&apos;s current
+          list.
         </p>
 
         <input
@@ -283,9 +280,6 @@ export function DoctorsTab({
                   "Birthday",
                   "Anniv.",
                   "Hosp. anniv.",
-                  "P1",
-                  "P2",
-                  "P3",
                 ].map((h) => (
                   <th
                     key={h}
@@ -358,15 +352,6 @@ export function DoctorsTab({
                   </td>
                   <td className="p-2 border-b border-[#dde3f0] dark:border-[#2a3358] align-top">
                     {d.hanniv}
-                  </td>
-                  <td className="p-2 border-b border-[#dde3f0] dark:border-[#2a3358] align-top">
-                    {d.p1}
-                  </td>
-                  <td className="p-2 border-b border-[#dde3f0] dark:border-[#2a3358] align-top">
-                    {d.p2}
-                  </td>
-                  <td className="p-2 border-b border-[#dde3f0] dark:border-[#2a3358] align-top">
-                    {d.p3}
                   </td>
                 </tr>
               ))}

@@ -48,9 +48,6 @@ export function exportReportsWorkbook(
     "Birthday",
     "Marriage anniversary",
     "Hospital anniversary",
-    "P1",
-    "P2",
-    "P3",
     "Visit date",
     "Employee",
     "Products shown",
@@ -76,9 +73,6 @@ export function exportReportsWorkbook(
         doc?.bday || "",
         doc?.anniv || "",
         doc?.hanniv || "",
-        doc?.p1 || "",
-        doc?.p2 || "",
-        doc?.p3 || "",
         formatDMY(r.date),
         r.empName,
         (r.products || []).join(", "),
@@ -106,7 +100,7 @@ export function exportReportsWorkbook(
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(dataRows);
   ws["!cols"] = header.map((_, i) => ({
-    wch: i === 1 || i === 13 || i === header.length - 1 ? 26 : 14,
+    wch: i === 1 || i === 10 || i === header.length - 1 ? 26 : 14,
   }));
   XLSX.utils.book_append_sheet(wb, ws, "Reports");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryRows), "Summary");

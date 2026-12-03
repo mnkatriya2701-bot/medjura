@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "./auth";
 import { dbQuery, isDatabaseConfigured } from "./db";
-import type {
-  DoctorRecord,
-  PortalRole,
-  PortalUserSummary,
-  ProductItem,
-  SessionUser,
+import {
+  moveDirectSupplyLast,
+  type DoctorRecord,
+  type PortalRole,
+  type PortalUserSummary,
+  type ProductItem,
+  type SessionUser,
 } from "./portal-constants";
 
 export function jsonOk<T>(data: T, status = 200) {
@@ -67,7 +68,7 @@ export async function loadCatalog(): Promise<{
       pack: r.pack,
       pts: Number(r.pts) || 0,
     })),
-    stockists: partyRes.rows.map((r) => r.name),
+    stockists: moveDirectSupplyLast(partyRes.rows.map((r) => r.name)),
   };
 }
 

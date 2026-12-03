@@ -5,7 +5,10 @@ import { hashPassword } from "./auth";
 declare global {
   var __medjuraPgPool: Pool | undefined;
   var __medjuraSchemaReady: Promise<void> | undefined;
+  var __medjuraSchemaVersion: number | undefined;
 }
+
+const SCHEMA_VERSION = 2;
 
 export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL?.trim());
@@ -102,6 +105,17 @@ async function initSchema(): Promise<void> {
       entries JSONB NOT NULL DEFAULT '{}'::jsonb,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS portal_calendar_events (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      date TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL REFERENCES portal_users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_portal_calendar_events_date
+      ON portal_calendar_events(date, created_at);
   `);
 
   const prodCount = await pool.query<{ cnt: string }>("SELECT COUNT(*)::text AS cnt FROM portal_products");
@@ -146,9 +160,11 @@ async function initSchema(): Promise<void> {
 }
 
 export async function ensureSchema(): Promise<void> {
-  if (!globalThis.__medjuraSchemaReady) {
+  if (!globalThis.__medjuraSchemaReady || globalThis.__medjuraSchemaVersion !== SCHEMA_VERSION) {
+    globalThis.__medjuraSchemaVersion = SCHEMA_VERSION;
     globalThis.__medjuraSchemaReady = initSchema().catch((err) => {
       globalThis.__medjuraSchemaReady = undefined;
+      globalThis.__medjuraSchemaVersion = undefined;
       throw err;
     });
   }

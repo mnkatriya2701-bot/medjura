@@ -19,7 +19,7 @@ export function PortalCard({
 }) {
   return (
     <div
-      className={`bg-white dark:bg-[#171e38] border border-[#dde3f0] dark:border-[#2a3358] rounded-[14px] p-4 mb-3.5 shadow-[0_2px_12px_rgba(31,42,77,0.08)] dark:shadow-none ${className}`}
+      className={`bg-white dark:bg-[#171e38] border border-[#e4e9f2] dark:border-[#2a3358] rounded-2xl p-5 mb-4 shadow-[0_8px_24px_rgba(31,42,77,0.045)] dark:shadow-none ${className}`}
     >
       {children}
     </div>
@@ -35,7 +35,7 @@ export function PortalHeading({
 }) {
   return (
     <h2
-      className={`!text-[1.05rem] !leading-snug font-bold text-[#2f3e7e] dark:text-[#8ea1f2] mb-2.5 ${className}`}
+      className={`!text-[1.05rem] !leading-snug font-bold text-[#1d2c68] dark:text-[#8ea1f2] mb-3 ${className}`}
     >
       {children}
     </h2>

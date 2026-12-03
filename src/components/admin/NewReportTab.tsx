@@ -20,6 +20,7 @@ export function NewReportTab({
 }) {
   const today = todayIST();
   const [onLeaveToday, setOnLeaveToday] = useState(false);
+  const [todayVisits, setTodayVisits] = useState<ReportRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [docInput, setDocInput] = useState("");
   const [matchedDoc, setMatchedDoc] = useState<DoctorRecord | null>(null);
@@ -34,10 +35,10 @@ export function NewReportTab({
   const [saving, setSaving] = useState(false);
 
   const checkTodayLeave = async () => {
-    setLoading(true);
     try {
       const res = await apiFetch<{ reports: ReportRecord[] }>("/api/admin/reports");
       setOnLeaveToday(res.reports.some((r) => r.type === "leave" && r.date === today));
+      setTodayVisits(res.reports.filter((r) => r.type === "visit" && r.date === today));
     } catch {
       setOnLeaveToday(false);
     } finally {
@@ -46,6 +47,8 @@ export function NewReportTab({
   };
 
   useEffect(() => {
+    // Load today's visits asynchronously to prevent duplicate doctor reports.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     checkTodayLeave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -59,24 +62,35 @@ export function NewReportTab({
     );
   };
 
+  const isDoctorAlreadyVisited = (name: string, no = "") => {
+    const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
+    const normalizedName = normalize(name);
+    const normalizedNo = normalize(no);
+    return todayVisits.some(
+      (report) =>
+        (normalizedNo && normalize(report.docNo) === normalizedNo) ||
+        normalize(report.docName) === normalizedName
+    );
+  };
+
+  const candidateDoctorName = matchedDoc?.name || docInput.trim();
+  const isDuplicateVisit =
+    Boolean(candidateDoctorName) &&
+    isDoctorAlreadyVisited(candidateDoctorName, matchedDoc?.no || "");
+
   const handleDoctorChange = (val: string) => {
     setDocInput(val);
     setError("");
     const d = findDoc(val);
     setMatchedDoc(d);
-    if (d) {
-      setDivision(groupFromSpec(d.spec));
-      const presets = [d.p1, d.p2, d.p3].filter(Boolean);
-      setCheckedProducts(Array.from(new Set(presets)));
-    } else {
-      setCheckedProducts([]);
+    if (isDoctorAlreadyVisited(d?.name || val.trim(), d?.no || "")) {
+      setError("This doctor already has a visit report for today.");
     }
+    if (d) setDivision(groupFromSpec(d.spec));
+    setCheckedProducts([]);
   };
 
-  const priorityBrands = matchedDoc
-    ? [matchedDoc.p1, matchedDoc.p2, matchedDoc.p3].filter(Boolean)
-    : [];
-  const allChips = Array.from(new Set([...DIVISION_BRANDS[division], ...priorityBrands]));
+  const allChips = DIVISION_BRANDS[division];
 
   const toggleProduct = (brand: string) => {
     setCheckedProducts((prev) =>
@@ -91,6 +105,10 @@ export function NewReportTab({
       setError("Enter the doctor name.");
       return;
     }
+    if (isDoctorAlreadyVisited(matchedDoc?.name || trimmed, matchedDoc?.no || "")) {
+      setError("This doctor already has a visit report for today.");
+      return;
+    }
 
     const sampleCounts: Record<string, number> = {};
     for (const b of DIVISION_BRANDS[division]) {
@@ -101,7 +119,7 @@ export function NewReportTab({
     setSaving(true);
     setError("");
     try {
-      await apiFetch("/api/admin/reports", {
+      const result = await apiFetch<{ report: ReportRecord }>("/api/admin/reports", {
         method: "POST",
         body: JSON.stringify({
           type: "visit",
@@ -116,6 +134,7 @@ export function NewReportTab({
           remark: remark.trim(),
         }),
       });
+      setTodayVisits((current) => [...current, result.report]);
       onToast("Report saved");
       setDocInput("");
       setMatchedDoc(null);
@@ -174,7 +193,7 @@ export function NewReportTab({
               className="w-full px-3 py-2.5 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm"
             />
             <datalist id="medjura-doctor-datalist">
-              {doctors.map((d, i) => (
+              {doctors.filter((d) => !isDoctorAlreadyVisited(d.name, d.no)).map((d, i) => (
                 <option key={`${d.no}-${d.name}-${i}`} value={`${d.no} - ${d.name}`} />
               ))}
             </datalist>
@@ -186,7 +205,11 @@ export function NewReportTab({
             matchedDoc ? "" : "text-[#66708f] dark:text-[#98a2c4]"
           }`}
         >
-          {matchedDoc ? (
+          {isDuplicateVisit ? (
+            <span className="font-semibold text-[#c2392f] dark:text-[#e5766c]">
+              This doctor already has a visit report for today. Choose a different doctor.
+            </span>
+          ) : matchedDoc ? (
             <>
               <b>{matchedDoc.name}</b> · {matchedDoc.spec} · Class {matchedDoc.cls}
               {matchedDoc.mobile ? ` · ${matchedDoc.mobile}` : ""}
@@ -293,7 +316,7 @@ export function NewReportTab({
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || isDuplicateVisit}
           className="w-full mt-3 py-3 px-4 rounded-[10px] bg-[#2f3e7e] text-white font-bold text-sm cursor-pointer disabled:opacity-60"
         >
           {saving ? "Saving..." : "Save report"}

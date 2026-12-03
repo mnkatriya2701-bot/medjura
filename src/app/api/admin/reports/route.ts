@@ -96,6 +96,21 @@ export async function POST(req: Request) {
       }
       const docName = String(body.docName || "").trim();
       if (!docName) return jsonError("Enter the doctor name.");
+      const docNo = String(body.docNo || "").trim();
+      const duplicateVisit = await dbQuery(
+        `SELECT id
+         FROM portal_reports
+         WHERE emp_id = $1 AND date = $2 AND type = 'visit'
+           AND (
+             ($3 <> '' AND LOWER(BTRIM(doc_no)) = LOWER(BTRIM($3)))
+             OR LOWER(BTRIM(doc_name)) = LOWER(BTRIM($4))
+           )
+         LIMIT 1`,
+        [auth.user.id, date, docNo, docName]
+      );
+      if (duplicateVisit.rows[0]) {
+        return jsonError("A visit report for this doctor is already recorded today.", 409);
+      }
     } else {
       const existing = await dbQuery(
         "SELECT id FROM portal_reports WHERE emp_id = $1 AND date = $2",
