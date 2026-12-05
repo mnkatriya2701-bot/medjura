@@ -37,9 +37,11 @@ export async function GET(req: Request) {
         p2: string;
         p3: string;
       }>(
-        `SELECT emp_id, doc_no, name, spec, cls, mobile, bday, anniv, hanniv, p1, p2, p3
-         FROM portal_doctors
-         ORDER BY emp_id ASC, sort_order ASC, id ASC`
+        `SELECT d.emp_id, d.doc_no, d.name, d.spec, d.cls, d.mobile, d.bday, d.anniv, d.hanniv, d.p1, d.p2, d.p3
+         FROM portal_doctors d
+         JOIN portal_users u ON u.id = d.emp_id
+         WHERE u.role = 'mr'
+         ORDER BY d.emp_id ASC, d.sort_order ASC, d.id ASC`
       );
       const byEmp: Record<string, DoctorRecord[]> = {};
       for (const r of res.rows) {
@@ -84,8 +86,14 @@ export async function PUT(req: Request) {
 
     if (!empId) return jsonError("Missing employee ID.");
 
-    const userCheck = await dbQuery("SELECT id FROM portal_users WHERE id = $1", [empId]);
+    const userCheck = await dbQuery<{ id: string; role: string }>(
+      "SELECT id, role FROM portal_users WHERE id = $1",
+      [empId]
+    );
     if (!userCheck.rows[0]) return jsonError("Employee not found.", 404);
+    if (userCheck.rows[0].role !== "mr") {
+      return jsonError("Doctor lists can only be assigned to MR accounts.");
+    }
 
     await withTransaction(async (client) => {
       await client.query("DELETE FROM portal_doctors WHERE emp_id = $1", [empId]);

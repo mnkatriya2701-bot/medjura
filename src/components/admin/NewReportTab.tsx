@@ -13,14 +13,16 @@ import { PortalCard, PortalHeading } from "./PortalUi";
 
 export function NewReportTab({
   doctors,
+  initialDate,
   onToast,
 }: {
   doctors: DoctorRecord[];
+  initialDate: string;
   onToast: (msg: string) => void;
 }) {
   const today = todayIST();
-  const [onLeaveToday, setOnLeaveToday] = useState(false);
-  const [todayVisits, setTodayVisits] = useState<ReportRecord[]>([]);
+  const [selectedDate, setSelectedDate] = useState(initialDate);
+  const [reports, setReports] = useState<ReportRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [docInput, setDocInput] = useState("");
   const [matchedDoc, setMatchedDoc] = useState<DoctorRecord | null>(null);
@@ -34,24 +36,29 @@ export function NewReportTab({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const checkTodayLeave = async () => {
+  const checkReports = async () => {
     try {
       const res = await apiFetch<{ reports: ReportRecord[] }>("/api/admin/reports");
-      setOnLeaveToday(res.reports.some((r) => r.type === "leave" && r.date === today));
-      setTodayVisits(res.reports.filter((r) => r.type === "visit" && r.date === today));
+      setReports(res.reports);
     } catch {
-      setOnLeaveToday(false);
+      setReports([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    // Load today's visits asynchronously to prevent duplicate doctor reports.
+    // Load existing reports asynchronously to prevent duplicate doctor reports.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    checkTodayLeave();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    checkReports();
   }, []);
+
+  const onLeaveSelectedDate = reports.some(
+    (report) => report.type === "leave" && report.date === selectedDate
+  );
+  const selectedDateVisits = reports.filter(
+    (report) => report.type === "visit" && report.date === selectedDate
+  );
 
   const findDoc = (val: string) => {
     const q = val.trim().toLowerCase();
@@ -66,7 +73,7 @@ export function NewReportTab({
     const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
     const normalizedName = normalize(name);
     const normalizedNo = normalize(no);
-    return todayVisits.some(
+    return selectedDateVisits.some(
       (report) =>
         (normalizedNo && normalize(report.docNo) === normalizedNo) ||
         normalize(report.docName) === normalizedName
@@ -84,7 +91,7 @@ export function NewReportTab({
     const d = findDoc(val);
     setMatchedDoc(d);
     if (isDoctorAlreadyVisited(d?.name || val.trim(), d?.no || "")) {
-      setError("This doctor already has a visit report for today.");
+      setError("This doctor already has a visit report for this date.");
     }
     if (d) setDivision(groupFromSpec(d.spec));
     setCheckedProducts([]);
@@ -106,7 +113,7 @@ export function NewReportTab({
       return;
     }
     if (isDoctorAlreadyVisited(matchedDoc?.name || trimmed, matchedDoc?.no || "")) {
-      setError("This doctor already has a visit report for today.");
+      setError("This doctor already has a visit report for this date.");
       return;
     }
 
@@ -123,7 +130,7 @@ export function NewReportTab({
         method: "POST",
         body: JSON.stringify({
           type: "visit",
-          date: today,
+          date: selectedDate,
           docNo: matchedDoc?.no || "",
           docName: matchedDoc ? matchedDoc.name : trimmed,
           spec: matchedDoc?.spec || division,
@@ -134,7 +141,7 @@ export function NewReportTab({
           remark: remark.trim(),
         }),
       });
-      setTodayVisits((current) => [...current, result.report]);
+      setReports((current) => [...current, result.report]);
       onToast("Report saved");
       setDocInput("");
       setMatchedDoc(null);
@@ -153,17 +160,6 @@ export function NewReportTab({
     return <p className="text-sm text-[#66708f] py-4">Loading…</p>;
   }
 
-  if (onLeaveToday) {
-    return (
-      <PortalCard>
-        <PortalHeading>Leave marked for today</PortalHeading>
-        <p className="text-sm text-[#66708f] dark:text-[#98a2c4]">
-          Cancel the leave on the Calendar tab if you want to report visits today.
-        </p>
-      </PortalCard>
-    );
-  }
-
   return (
     <PortalCard>
       <PortalHeading>New visit report</PortalHeading>
@@ -171,13 +167,18 @@ export function NewReportTab({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block font-semibold text-xs text-[#66708f] dark:text-[#98a2c4] mb-1">
-              Date (today only)
+              Report date
             </label>
             <input
               type="date"
-              value={today}
-              readOnly
-              className="w-full px-3 py-2.5 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm opacity-80"
+              value={selectedDate}
+              max={today}
+              onChange={(e) => {
+                setSelectedDate(e.target.value);
+                setError("");
+              }}
+              required
+              className="w-full px-3 py-2.5 border border-[#dde3f0] dark:border-[#2a3358] rounded-[10px] bg-[#f3f6fb] dark:bg-[#0f1426] text-sm"
             />
           </div>
           <div>
@@ -200,6 +201,12 @@ export function NewReportTab({
           </div>
         </div>
 
+        {onLeaveSelectedDate && (
+          <p className="text-sm text-[#66708f] dark:text-[#98a2c4] mt-2">
+            Leave is marked for this date. Choose another date or cancel the leave on the Calendar tab.
+          </p>
+        )}
+
         <div
           className={`mt-2.5 rounded-[10px] px-3 py-2 text-sm border border-[#dde3f0] dark:border-[#2a3358] bg-[#f3f6fb] dark:bg-[#0f1426] ${
             matchedDoc ? "" : "text-[#66708f] dark:text-[#98a2c4]"
@@ -207,7 +214,7 @@ export function NewReportTab({
         >
           {isDuplicateVisit ? (
             <span className="font-semibold text-[#c2392f] dark:text-[#e5766c]">
-              This doctor already has a visit report for today. Choose a different doctor.
+              This doctor already has a visit report for this date. Choose a different doctor.
             </span>
           ) : matchedDoc ? (
             <>
@@ -316,7 +323,7 @@ export function NewReportTab({
 
         <button
           type="submit"
-          disabled={saving || isDuplicateVisit}
+          disabled={saving || isDuplicateVisit || onLeaveSelectedDate}
           className="w-full mt-3 py-3 px-4 rounded-[10px] bg-[#2f3e7e] text-white font-bold text-sm cursor-pointer disabled:opacity-60"
         >
           {saving ? "Saving..." : "Save report"}

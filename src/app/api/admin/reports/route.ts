@@ -77,10 +77,20 @@ export async function POST(req: Request) {
     const body = (await req.json()) as Partial<ReportRecord>;
     const type = body.type === "leave" ? "leave" : "visit";
     const today = todayIST();
-    const date = type === "visit" ? today : String(body.date || today).trim();
+    const date = String(body.date || today).trim();
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
+      ? new Date(`${date}T00:00:00.000Z`)
+      : null;
+    if (
+      !parsedDate ||
+      !Number.isFinite(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== date
+    ) {
       return jsonError("Invalid date format.");
+    }
+    if (type === "visit" && date > today) {
+      return jsonError("Visit reports cannot be recorded for future dates.");
     }
     if (type === "leave" && date < today) {
       return jsonError("Cannot mark leave for past dates.");
@@ -92,7 +102,7 @@ export async function POST(req: Request) {
         [auth.user.id, date]
       );
       if (leaveCheck.rows[0]) {
-        return jsonError("Leave is marked for today. Cancel leave first to submit a visit report.");
+        return jsonError("Leave is marked for this date. Cancel leave first to submit a visit report.");
       }
       const docName = String(body.docName || "").trim();
       if (!docName) return jsonError("Enter the doctor name.");
@@ -109,7 +119,7 @@ export async function POST(req: Request) {
         [auth.user.id, date, docNo, docName]
       );
       if (duplicateVisit.rows[0]) {
-        return jsonError("A visit report for this doctor is already recorded today.", 409);
+        return jsonError("A visit report for this doctor is already recorded for this date.", 409);
       }
     } else {
       const existing = await dbQuery(

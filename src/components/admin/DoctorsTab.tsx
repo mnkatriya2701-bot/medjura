@@ -35,7 +35,7 @@ export function DoctorsTab({
   onToast: (msg: string) => void;
 }) {
   const mrUsers = employees.filter((e) => e.role === "mr");
-  const selectable = mrUsers.length ? mrUsers : employees;
+  const selectable = mrUsers;
 
   const [empId, setEmpId] = useState(() => selectable[0]?.id || "");
   const [list, setList] = useState<DoctorRecord[]>([]);
@@ -53,6 +53,7 @@ export function DoctorsTab({
 
   useEffect(() => {
     if (!selectable.some((e) => e.id === empId)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setEmpId(selectable[0]?.id || "");
     }
   }, [empId, selectable]);
@@ -76,6 +77,7 @@ export function DoctorsTab({
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadDoctors(empId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empId]);
@@ -161,7 +163,7 @@ export function DoctorsTab({
     return (
       <PortalCard>
         <p className="text-sm text-[#66708f]">
-          Add employees first. Then you can add a doctor list for each one.
+          Add an MR account first. Then you can add a doctor list for that MR.
         </p>
       </PortalCard>
     );

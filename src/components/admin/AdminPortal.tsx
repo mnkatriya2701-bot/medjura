@@ -51,7 +51,7 @@ const MR_TABS = ["Calendar", "New report", "My reports", "Coverage", "Stock & Sa
 
 const TAB_DETAILS: Record<string, { description: string; icon: LucideIcon }> = {
   Calendar: { description: "Daily activity and upcoming milestones.", icon: CalendarDays },
-  "New report": { description: "Record today's field activity.", icon: FileText },
+  "New report": { description: "Record field activity for a selected date.", icon: FileText },
   Reports: { description: "Review and export your team's field reports.", icon: ChartNoAxesCombined },
   "My reports": { description: "Review your submitted field reports.", icon: ChartNoAxesCombined },
   Coverage: { description: "Track doctor coverage across your team.", icon: MapPinned },
@@ -71,6 +71,7 @@ export function AdminPortal({ initialTab = "Calendar" }: { initialTab?: string }
   const [stockists, setStockists] = useState<string[]>([]);
   const [employees, setEmployees] = useState<PortalUserSummary[]>([]);
   const [myDoctors, setMyDoctors] = useState<DoctorRecord[]>([]);
+  const [newReportDate, setNewReportDate] = useState(todayIST());
   const [tab, setTab] = useState<string>(initialTab);
 
   const [loginId, setLoginId] = useState("");
@@ -438,9 +439,24 @@ export function AdminPortal({ initialTab = "Calendar" }: { initialTab?: string }
               ) : (
                 <>
                   {activeTab === "Calendar" && (
-                    <CalendarTab user={user} employees={employees} myDoctors={myDoctors} onGoNewReport={() => setTab("New report")} onToast={showToast} />
+                    <CalendarTab
+                      user={user}
+                      employees={employees}
+                      myDoctors={myDoctors}
+                      onGoNewReport={(date) => {
+                        setNewReportDate(date);
+                        setTab("New report");
+                      }}
+                      onToast={showToast}
+                    />
                   )}
-                  {activeTab === "New report" && <NewReportTab doctors={myDoctors} onToast={showToast} />}
+                  {activeTab === "New report" && (
+                    <NewReportTab
+                      doctors={myDoctors}
+                      initialDate={newReportDate}
+                      onToast={showToast}
+                    />
+                  )}
                   {(activeTab === "Reports" || activeTab === "My reports") && <ReportsTab user={user} employees={employees} onToast={showToast} />}
                   {activeTab === "Coverage" && <CoverageTab user={user} employees={employees} onToast={showToast} />}
                   {activeTab === "Stock & Sales" && (

@@ -87,7 +87,7 @@ export function CalendarTab({
   user: SessionUser;
   employees: PortalUserSummary[];
   myDoctors: DoctorRecord[];
-  onGoNewReport: () => void;
+  onGoNewReport: (date: string) => void;
   onToast: (msg: string) => void;
 }) {
   const isAdmin = user.role === "admin";
@@ -649,10 +649,10 @@ export function CalendarTab({
 
         {!isAdmin && (
           <div className="flex flex-wrap gap-2 mt-3">
-            {selectedDate === today && !dayLeave && (
+            {selectedDate <= today && !dayLeave && (
               <button
                 type="button"
-                onClick={onGoNewReport}
+                onClick={() => onGoNewReport(selectedDate)}
                 className="px-4 py-2.5 rounded-[10px] bg-[#2f3e7e] text-white font-bold text-sm cursor-pointer"
               >
                 New report
@@ -675,9 +675,6 @@ export function CalendarTab({
               >
                 Cancel leave
               </button>
-            )}
-            {selectedDate < today && (
-              <p className="text-xs text-[#66708f] dark:text-[#98a2c4]">Past days are locked.</p>
             )}
           </div>
         )}
