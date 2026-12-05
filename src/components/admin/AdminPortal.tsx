@@ -343,8 +343,8 @@ export function AdminPortal({ initialTab = "Calendar" }: { initialTab?: string }
                     aria-current={isActive ? "page" : undefined}
                     className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
                       isActive
-                        ? "bg-white text-[#1d2c68] shadow-sm"
-                        : "text-white/70 hover:bg-white/10 hover:text-white"
+                        ? "border-l-4 border-[#e0587a] bg-white text-[#1d2c68] shadow-sm"
+                        : "border-l-4 border-transparent text-white/70 hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     <Icon size={18} strokeWidth={1.8} />
@@ -357,7 +357,7 @@ export function AdminPortal({ initialTab = "Calendar" }: { initialTab?: string }
 
             <div className="border-t border-white/10 p-4">
               <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/[0.07] p-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#9bd764] text-xs font-bold text-[#172755]">{initials}</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e890a8] text-xs font-bold text-[#172755]">{initials}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{user.name}</span>
                   <span className="block text-xs capitalize text-white/55">{user.role === "admin" ? "Administrator" : "Field representative"}</span>
@@ -388,19 +388,19 @@ export function AdminPortal({ initialTab = "Calendar" }: { initialTab?: string }
                     <span className="block text-xs font-semibold text-[#34415a] dark:text-white">{formatLongDate(todayIST())}</span>
                     <span className="mt-0.5 block text-[11px] text-[#8792a6]">Local workspace</span>
                   </span>
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#edf1fb] text-sm font-bold text-[#1d2c68] dark:bg-[#243151] dark:text-white">{initials}</span>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#fce7ee] text-sm font-bold text-[#9b3655] dark:bg-[#47283a] dark:text-[#f3a9bf]">{initials}</span>
                   <button type="button" onClick={handleLogout} aria-label="Sign out" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#e4e9f2] text-[#66708f] transition hover:border-[#d3dbea] hover:bg-[#f5f7fb] dark:border-[#2a3358] dark:text-[#aab4cf] lg:hidden">
                     <LogOut size={17} />
                   </button>
                 </div>
               </div>
-              <nav aria-label="Mobile navigation" className="flex gap-2 overflow-x-auto px-4 pb-3 lg:hidden">
+              <nav aria-label="Mobile navigation" className="flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-3 [scrollbar-width:thin] lg:hidden">
                 {tabs.map((item) => {
                   const Icon = TAB_DETAILS[item].icon;
                   return (
                     <button key={item} type="button" onClick={() => selectTab(item)} aria-current={activeTab === item ? "page" : undefined} className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
                       activeTab === item
-                        ? "border-[#1d2c68] bg-[#1d2c68] text-white"
+                        ? "border-[#e0587a] bg-[#e0587a] text-white"
                         : "border-[#e4e9f2] bg-white text-[#68758c] dark:border-[#2a3358] dark:bg-[#171e38] dark:text-[#aab4cf]"
                     }`}>
                       <Icon size={15} /> {item}
@@ -410,8 +410,8 @@ export function AdminPortal({ initialTab = "Calendar" }: { initialTab?: string }
               </nav>
             </header>
 
-            <main className="mx-auto max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-9 lg:pt-8 print:!mx-0 print:!max-w-none print:!px-0 print:!py-0">
-              <div className="mb-6 flex flex-wrap items-end justify-between gap-3 print:hidden">
+            <main className="mx-auto max-w-[1440px] px-3 pb-8 pt-4 sm:px-6 sm:pb-12 sm:pt-6 lg:px-9 lg:pt-8 print:!mx-0 print:!max-w-none print:!px-0 print:!py-0">
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6 print:hidden">
                 <div>
                   <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#8390a5]"><LayoutDashboard size={13} /> Workspace overview</p>
                   <h2 className="!m-0 !text-[1.65rem] !font-bold !leading-tight !tracking-tight text-[#1d2c68] dark:text-white">{activeTab}</h2>

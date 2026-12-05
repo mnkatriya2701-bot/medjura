@@ -456,7 +456,7 @@ export function CalendarTab({
                     ? "border-2 border-[#2f3e7e] dark:border-[#5b70d1]"
                     : "border-[#dde3f0] dark:border-[#2a3358]"
                 } ${hasEvents ? "shadow-[inset_0_0_0_2px_#e0587a]" : ""} ${
-                  ds === selectedDate ? "outline-2 outline-[#8dc63f] outline-offset-1" : ""
+                  ds === selectedDate ? "outline-2 outline-[#e0587a] outline-offset-1" : ""
                 }`}
               >
                 <b className={ds === today ? "text-[#2f3e7e] dark:text-[#8ea1f2]" : ""}>{d}</b>

@@ -19,7 +19,7 @@ export function PortalCard({
 }) {
   return (
     <div
-      className={`bg-white dark:bg-[#171e38] border border-[#e4e9f2] dark:border-[#2a3358] rounded-2xl p-5 mb-4 shadow-[0_8px_24px_rgba(31,42,77,0.045)] dark:shadow-none ${className}`}
+      className={`bg-white dark:bg-[#171e38] border border-[#e4e9f2] dark:border-[#2a3358] rounded-2xl p-3.5 sm:p-5 mb-4 shadow-[0_8px_24px_rgba(31,42,77,0.045)] dark:shadow-none ${className}`}
     >
       {children}
     </div>
@@ -223,12 +223,12 @@ export function ReportEntryList({
               isLeave ? "border-l-[#f0aa3c]" : "border-l-[#8dc63f]"
             } rounded-xl p-3 mt-2.5 bg-[#f3f6fb] dark:bg-[#0f1426]`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <b className="text-[0.95rem]">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <b className="min-w-0 flex-1 break-words text-[0.95rem]">
                 {isLeave ? "🌴 On leave" : `Dr. ${r.docName}`}
               </b>
               {isAdmin && (
-                <span className="bg-[#2f3e7e] text-white rounded-full px-2.5 py-0.5 text-xs whitespace-nowrap">
+                <span className="shrink-0 bg-[#2f3e7e] text-white rounded-full px-2.5 py-0.5 text-xs whitespace-nowrap">
                   {r.empName}
                 </span>
               )}
@@ -414,7 +414,7 @@ export function ReportsDashboard({
     return entries.map(([label, qty]) => (
       <div
         key={label}
-        className="grid grid-cols-[110px_1fr_38px] gap-2 items-center my-1.5 text-xs"
+        className="grid min-w-0 grid-cols-[minmax(64px,90px)_minmax(0,1fr)_30px] gap-2 items-center my-1.5 text-xs sm:grid-cols-[110px_minmax(0,1fr)_38px]"
       >
         <span className="truncate">{label}</span>
         <div className="bg-[#f3f6fb] dark:bg-[#0f1426] rounded-full h-2.5 overflow-hidden">
